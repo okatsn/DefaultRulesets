@@ -1,0 +1,66 @@
+name: Cron Sync Repository Rulesets
+
+on:
+  schedule:
+    # Runs every day at midnight UTC. Adjust the cron expression as needed.
+    - cron: '0 0 * * *'
+  workflow_dispatch: # Allows you to trigger it manually anytime via the GitHub UI
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync Rulesets via API
+        env:
+          GH_TOKEN: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
+        run: |
+          # 1. Fetch all your non-fork repositories
+          REPOS=$(gh api user/repos --paginate -q '.[] | select(.fork == false) | .full_name')
+
+          # 2. Define the ruleset payload (Example: Protect 'main' branch)
+          # Note: Personal accounts require GitHub Pro/Team/Enterprise for private repo rulesets.
+          # If using GitHub Free, this API will only succeed on PUBLIC repositories.
+          RULESET_JSON=$(cat << 'EOF'
+          {
+            "name": "Default Protection",
+            "target": "branch",
+            "enforcement": "active",
+            "conditions": {
+              "ref_name": {
+                "include": ["refs/heads/main", "refs/heads/master"],
+                "exclude": []
+              }
+            },
+            "rules": [
+              { "type": "deletion" },
+              { "type": "non_fast_forward" },
+              {
+                "type": "pull_request",
+                "parameters": {
+                  "required_approving_review_count": 1,
+                  "dismiss_stale_reviews_on_push": true,
+                  "require_code_owner_review": false,
+                  "require_last_push_approval": false,
+                  "required_review_thread_resolution": true
+                }
+              }
+            ]
+          }
+          EOF
+          )
+
+          # 3. Loop through each repository and upsert the ruleset
+          for REPO in $REPOS; do
+            echo "Processing repository: $REPO"
+
+            # Check if a ruleset named "Default Protection" already exists
+            EXISTING_RULESET_ID=$(gh api repos/$REPO/rulesets -q '.[] | select(.name == "Default Protection") | .id')
+
+            if [ -z "$EXISTING_RULESET_ID" ]; then
+              echo "Creating new ruleset for $REPO..."
+              echo "$RULESET_JSON" | gh api repos/$REPO/rulesets --input - --method POST || echo "Failed to create"
+            else
+              echo "Updating existing ruleset ($EXISTING_RULESET_ID) for $REPO..."
+              echo "$RULESET_JSON" | gh api repos/$REPO/rulesets/$EXISTING_RULESET_ID --input - --method PUT || echo "Failed to update"
+            fi
+          done
