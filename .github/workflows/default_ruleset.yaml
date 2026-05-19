@@ -22,29 +22,33 @@ jobs:
           # If using GitHub Free, this API will only succeed on PUBLIC repositories.
           RULESET_JSON=$(cat << 'EOF'
           {
-            "name": "Default Protection",
-            "target": "branch",
-            "enforcement": "active",
-            "conditions": {
-              "ref_name": {
-                "include": ["refs/heads/main", "refs/heads/master"],
-                "exclude": []
-              }
-            },
-            "rules": [
-              { "type": "deletion" },
-              { "type": "non_fast_forward" },
-              {
-                "type": "pull_request",
-                "parameters": {
-                  "required_approving_review_count": 1,
-                  "dismiss_stale_reviews_on_push": true,
-                  "require_code_owner_review": false,
-                  "require_last_push_approval": false,
-                  "required_review_thread_resolution": true
-                }
-              }
-            ]
+              "id": 16566277,
+              "name": "Protect main",
+              "target": "branch",
+              "source_type": "Repository",
+              "source": "okatsn/my-stargazer",
+              "enforcement": "active",
+              "conditions": {
+                  "ref_name": {
+                      "exclude": [
+                          "refs/heads/sandbox/**/*",
+                          "refs/heads/tmp/**/*"
+                      ],
+                      "include": [
+                          "~DEFAULT_BRANCH",
+                          "~ALL"
+                      ]
+                  }
+              },
+              "rules": [
+                  {
+                      "type": "deletion"
+                  },
+                  {
+                      "type": "non_fast_forward"
+                  }
+              ],
+              "bypass_actors": []
           }
           EOF
           )
